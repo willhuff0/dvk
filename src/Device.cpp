@@ -58,6 +58,7 @@ Device::Device(const Instance& instance, const Surface& surface) {
                 vk::PhysicalDeviceFragmentShaderBarycentricFeaturesKHR
             >();
             if (!features.get<vk::PhysicalDeviceFeatures2>().features.samplerAnisotropy) return true;
+            if (!features.get<vk::PhysicalDeviceFeatures2>().features.depthClamp) return true;
             if (!features.get<vk::PhysicalDeviceVulkan11Features>().shaderDrawParameters) return true;
             if (!features.get<vk::PhysicalDeviceVulkan12Features>().drawIndirectCount) return true;
             if (!features.get<vk::PhysicalDeviceVulkan12Features>().shaderSampledImageArrayNonUniformIndexing) return true;
@@ -107,6 +108,7 @@ Device::Device(const Instance& instance, const Surface& surface) {
         > featureChain = {
             {
                 .features = {
+                    .depthClamp = true,
                     .samplerAnisotropy = true,
                 },
             },
