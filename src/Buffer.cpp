@@ -71,6 +71,12 @@ void Buffer::WriteWithStaging(const CommandEncoder& commandEncoder, const void* 
     }, "DVK Buffer WriteWithStaging");
 }
 
+vk::DeviceAddress Buffer::GetDeviceAddress() const {
+    return buffer.getDevice().getBufferAddress({
+        .buffer = *buffer,
+    });
+}
+
 // Buffer Builder
 Buffer::Builder::Builder(const Device& device) : device(device) {
     bufferInfo.sharingMode = vk::SharingMode::eExclusive;

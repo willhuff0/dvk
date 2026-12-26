@@ -35,6 +35,8 @@ namespace dvk {
         void CopyToAndFlush(const void* src, vk::DeviceSize offset = 0, vk::DeviceSize size = 0);
         void WriteWithStaging(const CommandEncoder& commandEncoder, const void* src, vk::DeviceSize offset = 0, vk::DeviceSize size = 0);
 
+        [[nodiscard]] vk::DeviceAddress GetDeviceAddress() const;
+
     private:
         vma::raii::Buffer buffer = nullptr;
         vk::DeviceSize size;

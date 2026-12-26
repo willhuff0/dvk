@@ -13,6 +13,10 @@ const std::vector<const char*> DEVICE_EXTENSIONS = {
     vk::KHRSynchronization2ExtensionName,
     vk::KHRCreateRenderpass2ExtensionName,
     vk::KHRFragmentShaderBarycentricExtensionName,
+    vk::KHRDeferredHostOperationsExtensionName,
+    vk::KHRAccelerationStructureExtensionName,
+    vk::KHRRayQueryExtensionName,
+    vk::KHRDeviceAddressCommandsExtensionName,
 };
 
 static int getPhysicalDeviceTypeScore(vk::PhysicalDeviceType physicalDeviceType) {
@@ -55,19 +59,29 @@ Device::Device(const Instance& instance, const Surface& surface) {
                 vk::PhysicalDeviceVulkan12Features,
                 vk::PhysicalDeviceVulkan13Features,
                 vk::PhysicalDeviceExtendedDynamicStateFeaturesEXT,
-                vk::PhysicalDeviceFragmentShaderBarycentricFeaturesKHR
+                vk::PhysicalDeviceFragmentShaderBarycentricFeaturesKHR,
+                vk::PhysicalDeviceDeviceAddressCommandsFeaturesKHR,
+                vk::PhysicalDeviceAccelerationStructureFeaturesKHR,
+                vk::PhysicalDeviceRayQueryFeaturesKHR
             >();
             if (!features.get<vk::PhysicalDeviceFeatures2>().features.samplerAnisotropy) return true;
             if (!features.get<vk::PhysicalDeviceFeatures2>().features.depthClamp) return true;
+            if (!features.get<vk::PhysicalDeviceFeatures2>().features.shaderInt64) return true;
             if (!features.get<vk::PhysicalDeviceVulkan11Features>().shaderDrawParameters) return true;
             if (!features.get<vk::PhysicalDeviceVulkan12Features>().drawIndirectCount) return true;
             if (!features.get<vk::PhysicalDeviceVulkan12Features>().shaderSampledImageArrayNonUniformIndexing) return true;
             if (!features.get<vk::PhysicalDeviceVulkan12Features>().descriptorBindingSampledImageUpdateAfterBind) return true;
             if (!features.get<vk::PhysicalDeviceVulkan12Features>().descriptorBindingPartiallyBound) return true;
             if (!features.get<vk::PhysicalDeviceVulkan12Features>().runtimeDescriptorArray) return true;
+            if (!features.get<vk::PhysicalDeviceVulkan12Features>().descriptorIndexing) return true;
+            if (!features.get<vk::PhysicalDeviceVulkan12Features>().bufferDeviceAddress) return true;
+            if (!features.get<vk::PhysicalDeviceVulkan12Features>().scalarBlockLayout) return true;
             if (!features.get<vk::PhysicalDeviceVulkan13Features>().synchronization2) return true;
             if (!features.get<vk::PhysicalDeviceVulkan13Features>().dynamicRendering) return true;
             if (!features.get<vk::PhysicalDeviceFragmentShaderBarycentricFeaturesKHR>().fragmentShaderBarycentric) return true;
+            if (!features.get<vk::PhysicalDeviceDeviceAddressCommandsFeaturesKHR>().deviceAddressCommands) return true;
+            if (!features.get<vk::PhysicalDeviceAccelerationStructureFeaturesKHR>().accelerationStructure) return true;
+            if (!features.get<vk::PhysicalDeviceRayQueryFeaturesKHR>().rayQuery) return true;
 
             return false;
         });
@@ -99,36 +113,43 @@ Device::Device(const Instance& instance, const Surface& surface) {
             throw std::runtime_error("Failed to find a queue supporting all of graphics, compute, and presentation!");
         }
 
-        vk::StructureChain<
-            vk::PhysicalDeviceFeatures2,
-            vk::PhysicalDeviceVulkan11Features,
-            vk::PhysicalDeviceVulkan12Features,
-            vk::PhysicalDeviceVulkan13Features,
-            vk::PhysicalDeviceFragmentShaderBarycentricFeaturesKHR
-        > featureChain = {
-            {
+        vk::StructureChain featureChain = {
+            vk::PhysicalDeviceFeatures2 {
                 .features = {
-                    .depthClamp = true,
-                    .samplerAnisotropy = true,
+                    .depthClamp = vk::True,
+                    .samplerAnisotropy = vk::True,
+                    .shaderInt64 = vk::True,
                 },
             },
-            {
-                .shaderDrawParameters = true,
+            vk::PhysicalDeviceVulkan11Features {
+                .shaderDrawParameters = vk::True,
             },
-            {
-                .drawIndirectCount = true,
-                .shaderSampledImageArrayNonUniformIndexing = true,
-                .descriptorBindingSampledImageUpdateAfterBind = true,
-                .descriptorBindingPartiallyBound = true,
-                .runtimeDescriptorArray = true,
+            vk::PhysicalDeviceVulkan12Features {
+                .drawIndirectCount = vk::True,
+                .descriptorIndexing = vk::True,
+                .shaderSampledImageArrayNonUniformIndexing = vk::True,
+                .descriptorBindingSampledImageUpdateAfterBind = vk::True,
+                .descriptorBindingPartiallyBound = vk::True,
+                .runtimeDescriptorArray = vk::True,
+                .scalarBlockLayout = vk::True,
+                .bufferDeviceAddress = vk::True,
             },
-            {
-                .synchronization2 = true,
-                .dynamicRendering = true,
+            vk::PhysicalDeviceVulkan13Features {
+                .synchronization2 = vk::True,
+                .dynamicRendering = vk::True,
             },
-            {
-                .fragmentShaderBarycentric = true,
+            vk::PhysicalDeviceFragmentShaderBarycentricFeaturesKHR {
+                .fragmentShaderBarycentric = vk::True,
             },
+            vk::PhysicalDeviceDeviceAddressCommandsFeaturesKHR {
+                .deviceAddressCommands = vk::True,
+            },
+            vk::PhysicalDeviceAccelerationStructureFeaturesKHR {
+                .accelerationStructure = vk::True,
+            },
+            vk::PhysicalDeviceRayQueryFeaturesKHR {
+                .rayQuery = vk::True,
+            }
         };
 
         auto availableExtensions = physicalDevice.enumerateDeviceExtensionProperties();
@@ -158,6 +179,7 @@ Device::Device(const Instance& instance, const Surface& surface) {
     // Allocator
     {
         allocator = vma::raii::Allocator(instance.GetInstance(), device, {
+            .flags = vma::AllocatorCreateFlagBits::eBufferDeviceAddress,
             .physicalDevice = physicalDevice,
         });
     }

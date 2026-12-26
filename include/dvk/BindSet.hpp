@@ -135,7 +135,7 @@ namespace dvk {
 
         for (size_t i = 0; i < N; i++) {
 #if defined(DVK_ENABLE_DEBUG_LABELS)
-            if (!label.empty()) device.GetDevice().setDebugUtilsObjectNameEXT(*descriptorSetsVector[i], label + " (" + std::to_string(N) + ")");
+            if (!label.empty()) device.GetDevice().setDebugUtilsObjectNameEXT(*descriptorSetsVector[i], label + " (" + std::to_string(i) + ")");
 #endif
 
             descriptorSets[i] = std::make_shared<BindSet>(std::move(descriptorSetsVector[i]));

@@ -299,6 +299,7 @@ static bool shouldInferSrcStageFromDstLayout(vk::ImageLayout oldLayout, vk::Imag
 static vk::PipelineStageFlags2 inferStageFromLayout(vk::ImageLayout layout) {
     switch (layout) {
         case vk::ImageLayout::eUndefined: return vk::PipelineStageFlagBits2::eTopOfPipe;
+        case vk::ImageLayout::eTransferSrcOptimal: return vk::PipelineStageFlagBits2::eTransfer;
         case vk::ImageLayout::eTransferDstOptimal: return vk::PipelineStageFlagBits2::eTransfer;
         case vk::ImageLayout::eColorAttachmentOptimal: return vk::PipelineStageFlagBits2::eColorAttachmentOutput;
         case vk::ImageLayout::eDepthAttachmentOptimal: return vk::PipelineStageFlagBits2::eEarlyFragmentTests | vk::PipelineStageFlagBits2::eLateFragmentTests;
@@ -312,6 +313,7 @@ static vk::PipelineStageFlags2 inferStageFromLayout(vk::ImageLayout layout) {
 static vk::AccessFlags2 inferAccessFromLayout(vk::ImageLayout layout) {
     switch (layout) {
         case vk::ImageLayout::eUndefined: return {};
+        case vk::ImageLayout::eTransferSrcOptimal: return vk::AccessFlagBits2::eTransferRead;
         case vk::ImageLayout::eTransferDstOptimal: return vk::AccessFlagBits2::eTransferWrite;
         case vk::ImageLayout::eColorAttachmentOptimal: return vk::AccessFlagBits2::eColorAttachmentWrite;
         case vk::ImageLayout::eDepthAttachmentOptimal: return vk::AccessFlagBits2::eDepthStencilAttachmentWrite;
