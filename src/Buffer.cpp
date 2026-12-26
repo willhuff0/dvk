@@ -64,7 +64,7 @@ void Buffer::WriteWithStaging(const CommandEncoder& commandEncoder, const void* 
     if (size_ == 0) size_ = size;
 
     auto stagingBuffer = Buffer::CreateStagingBuffer(commandEncoder.GetDevice(), size_);
-    std::memcpy(stagingBuffer->GetMappedData(), src, size_);
+    stagingBuffer->CopyToAndFlush(src, 0, size_);
 
     commandEncoder.ExecuteAndWait([&](CommandBuffer& commandBuffer) {
         commandBuffer.GetCommandBuffer().copyBuffer(stagingBuffer->GetBuffer(), buffer, vk::BufferCopy(0, offset, size_));
@@ -129,7 +129,7 @@ Buffer::Builder& Buffer::Builder::EnablePersistentMapping(bool persistentMapping
 }
 
 Buffer::Builder& Buffer::Builder::EnableCopyToAndFlush() {
-    allocationInfo.flags |= vma::AllocationCreateFlagBits::eMapped | vma::AllocationCreateFlagBits::eHostAccessRandom;
+    allocationInfo.flags |= vma::AllocationCreateFlagBits::eMapped | vma::AllocationCreateFlagBits::eHostAccessSequentialWrite;
     return *this;
 }
 

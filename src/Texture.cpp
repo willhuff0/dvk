@@ -116,7 +116,7 @@ void Texture::WriteWithStaging(
     uint32_t arrayLayer
 ) {
     auto stagingBuffer = Buffer::CreateStagingBuffer(commandEncoder.GetDevice(), size);
-    std::memcpy(stagingBuffer->GetMappedData(), src, size);
+    stagingBuffer->CopyToAndFlush(src, 0, size);
 
     commandEncoder.ExecuteAndWait([&](CommandBuffer& commandBuffer) {
         commandBuffer.InsertBarriers()
@@ -149,7 +149,7 @@ void Texture::WriteWithStagingAndGenerateMipMaps(
     uint32_t arrayLayer
 ) {
     auto stagingBuffer = Buffer::CreateStagingBuffer(commandEncoder.GetDevice(), size);
-    std::memcpy(stagingBuffer->GetMappedData(), src, size);
+    stagingBuffer->CopyToAndFlush(src, 0, size);
 
     commandEncoder.ExecuteAndWait([&](CommandBuffer& commandBuffer) {
         commandBuffer.InsertBarriers()
