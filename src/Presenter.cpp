@@ -66,7 +66,7 @@ void Presenter::Resize(const Surface& surface, vk::Extent2D surfaceSize) {
         .imageColorSpace = colorSpace,
         .imageExtent = extent,
         .imageArrayLayers = 1,
-        .imageUsage = vk::ImageUsageFlagBits::eColorAttachment,
+        .imageUsage = vk::ImageUsageFlagBits::eColorAttachment | vk::ImageUsageFlagBits::eTransferDst,
         .imageSharingMode = vk::SharingMode::eExclusive,
         .preTransform = surfaceCapabilities.currentTransform,
         .compositeAlpha = vk::CompositeAlphaFlagBitsKHR::eOpaque,
@@ -113,31 +113,10 @@ uint32_t Presenter::GetSwapChainImageCount() const {
     return swapChainImages.size();
 }
 
-std::tuple<PresenterResult, uint32_t, const vk::raii::ImageView&, const vk::raii::Semaphore&> Presenter::GetNextImage(const vk::raii::Semaphore& willSignalOnImageReady) const {
+std::tuple<PresenterResult, uint32_t, const vk::Image&, const vk::raii::ImageView&, const vk::raii::Semaphore&> Presenter::GetNextImage(const vk::raii::Semaphore& willSignalOnImageReady) const {
     auto [result, imageIndex] = swapChain.acquireNextImage(std::numeric_limits<uint64_t>::max(), willSignalOnImageReady, nullptr);
-    if (result == vk::Result::eErrorOutOfDateKHR) return { PresenterResult::Fail_MustResize, ~0, vk::raii::ImageView(nullptr), vk::raii::Semaphore(nullptr) };
-    return { PresenterResult::Success, imageIndex, swapChainImageViews[imageIndex], renderFinishedSemaphores[imageIndex] };
-}
-
-void Presenter::PrepareImageForRendering(CommandBuffer& commandBuffer, uint32_t imageIndex) const {
-    commandBuffer.InsertBarriers()
-        .AddImageBarrier()
-            .SetImage(swapChainImages.at(imageIndex))
-            .SetLayout(vk::ImageLayout::eUndefined, vk::ImageLayout::eColorAttachmentOptimal)
-            .SetStages(vk::PipelineStageFlagBits2::eColorAttachmentOutput, vk::PipelineStageFlagBits2::eColorAttachmentOutput)
-            .SetAccess({}, vk::AccessFlagBits2::eColorAttachmentWrite)
-            .FinishImageBarrier()
-        .FinishBarriers();
-}
-void Presenter::PrepareImageForPresentation(CommandBuffer& commandBuffer, uint32_t imageIndex) const {
-    commandBuffer.InsertBarriers()
-        .AddImageBarrier()
-            .SetImage(swapChainImages.at(imageIndex))
-            .SetLayout(vk::ImageLayout::eColorAttachmentOptimal, vk::ImageLayout::ePresentSrcKHR)
-            .SetStages(vk::PipelineStageFlagBits2::eColorAttachmentOutput, vk::PipelineStageFlagBits2::eBottomOfPipe)
-            .SetAccess(vk::AccessFlagBits2::eColorAttachmentWrite, {})
-            .FinishImageBarrier()
-        .FinishBarriers();
+    if (result == vk::Result::eErrorOutOfDateKHR) return { PresenterResult::Fail_MustResize, ~0, vk::Image(nullptr), vk::raii::ImageView(nullptr), vk::raii::Semaphore(nullptr) };
+    return { PresenterResult::Success, imageIndex, swapChainImages[imageIndex], swapChainImageViews[imageIndex], renderFinishedSemaphores[imageIndex] };
 }
 
 PresenterResult Presenter::Present(uint32_t imageIndex) const {
