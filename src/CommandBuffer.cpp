@@ -55,6 +55,10 @@ CommandBuffer::BufferCopyBuilder CommandBuffer::CopyBuffer(const Buffer::Ref& fr
     return BufferCopyBuilder(*this, from, to);
 }
 
+CommandBuffer::ImageBlitBuilder CommandBuffer::BlitImage() {
+    return ImageBlitBuilder(*this);
+}
+
 CommandBuffer::RenderingBuilder CommandBuffer::BeginRendering() {
     return RenderingBuilder(*this);
 }
@@ -183,6 +187,23 @@ void CommandBuffer::copyBuffer(const vk::raii::Buffer& src, const vk::raii::Buff
 
 void CommandBuffer::beginRendering(const vk::RenderingInfo& renderingInfo) {
     commandBuffer.beginRendering(renderingInfo);
+}
+
+void CommandBuffer::blitImage(
+    vk::Image src,
+    vk::ImageLayout srcLayout,
+    vk::Image dst,
+    vk::ImageLayout dstLayout,
+    const std::vector<vk::ImageBlit>& regions,
+    vk::Filter filter
+) {
+    commandBuffer.blitImage(
+        src,
+        srcLayout,
+        dst,
+        dstLayout,
+        regions,
+        filter);
 }
 
 // Barrier Builder
@@ -438,6 +459,209 @@ CommandBuffer& CommandBuffer::BufferCopyBuilder::FinishBufferCopy() {
     }
     commandBuffer.copyBuffer(from->GetBuffer(), to->GetBuffer(), regions);
     return commandBuffer;
+}
+
+// Image Blit Builder
+CommandBuffer::ImageBlitBuilder::ImageBlitBuilder(CommandBuffer& commandBuffer)
+    : commandBuffer(commandBuffer) {
+    srcLayout = vk::ImageLayout::eTransferSrcOptimal;
+    dstLayout = vk::ImageLayout::eTransferDstOptimal;
+    filter = vk::Filter::eNearest;
+}
+
+CommandBuffer::ImageBlitBuilder& CommandBuffer::ImageBlitBuilder::SetSrc(vk::Image src, vk::ImageLayout layout) {
+    this->src = src;
+    srcLayout = layout;
+    return *this;
+}
+CommandBuffer::ImageBlitBuilder& CommandBuffer::ImageBlitBuilder::SetSrc(const vk::raii::Image& src, vk::ImageLayout layout) {
+    this->src = *src;
+    srcLayout = layout;
+    return *this;
+}
+CommandBuffer::ImageBlitBuilder& CommandBuffer::ImageBlitBuilder::SetSrc(const Texture::Ref& src, vk::ImageLayout layout) {
+    this->src = *src->GetImage();
+    srcLayout = layout;
+    srcSize.x = static_cast<int32_t>(src->GetExtent().width);
+    srcSize.y = static_cast<int32_t>(src->GetExtent().height);
+    srcSize.z = static_cast<int32_t>(src->GetExtent().depth);
+    return *this;
+}
+
+CommandBuffer::ImageBlitBuilder& CommandBuffer::ImageBlitBuilder::SetDst(vk::Image dst, vk::ImageLayout layout) {
+    this->dst = dst;
+    dstLayout = layout;
+    return *this;
+}
+CommandBuffer::ImageBlitBuilder& CommandBuffer::ImageBlitBuilder::SetDst(vk::raii::Image& dst, vk::ImageLayout layout) {
+    this->dst = *dst;
+    dstLayout = layout;
+    return *this;
+}
+CommandBuffer::ImageBlitBuilder& CommandBuffer::ImageBlitBuilder::SetDst(Texture::Ref& dst, vk::ImageLayout layout) {
+    this->dst = *dst->GetImage();
+    dstLayout = layout;
+    dstSize.x = static_cast<int32_t>(dst->GetExtent().width);
+    dstSize.y = static_cast<int32_t>(dst->GetExtent().height);
+    dstSize.z = static_cast<int32_t>(dst->GetExtent().depth);
+    return *this;
+}
+
+CommandBuffer::ImageBlitRegionBuilder CommandBuffer::ImageBlitBuilder::AddRegion() {
+    return ImageBlitRegionBuilder(*this);
+}
+
+CommandBuffer::ImageBlitBuilder& CommandBuffer::ImageBlitBuilder::SetFullColorRegion(vk::Extent3D extent) {
+    vk::Offset3D offset2;
+    if (extent.width != 0 || extent.height != 0 || extent.depth != 0) {
+        offset2.x = static_cast<int32_t>(extent.width);
+        offset2.y = static_cast<int32_t>(extent.height);
+        offset2.z = static_cast<int32_t>(extent.depth);
+    } else if (dstSize.x != 0 || dstSize.y != 0 || dstSize.z != 0) {
+        offset2 = dstSize;
+    } else {
+        offset2 = srcSize;
+    }
+
+    regions.emplace_back(vk::ImageBlit {
+        .srcSubresource = vk::ImageSubresourceLayers {
+            .aspectMask = vk::ImageAspectFlagBits::eColor,
+            .mipLevel = 0,
+            .baseArrayLayer = 0,
+            .layerCount = 1,
+        },
+        .srcOffsets = std::array {
+            vk::Offset3D { .x = 0, .y = 0, .z = 0 },
+            offset2,
+        },
+        .dstSubresource = vk::ImageSubresourceLayers {
+            .aspectMask = vk::ImageAspectFlagBits::eColor,
+            .mipLevel = 0,
+            .baseArrayLayer = 0,
+            .layerCount = 1,
+        },
+        .dstOffsets = std::array {
+            vk::Offset3D { .x = 0, .y = 0, .z = 0 },
+            offset2,
+        },
+    });
+
+    return *this;
+}
+
+CommandBuffer::ImageBlitBuilder& CommandBuffer::ImageBlitBuilder::SetFilter(vk::Filter filter) {
+    this->filter = filter;
+    return *this;
+}
+
+CommandBuffer& CommandBuffer::ImageBlitBuilder::FinishImageBlit() {
+    commandBuffer.blitImage(
+        src,
+        srcLayout,
+        dst,
+        dstLayout,
+        regions,
+        filter);
+    return commandBuffer;
+}
+
+void CommandBuffer::ImageBlitBuilder::addRegion(vk::ImageBlit blit) {
+    regions.emplace_back(blit);
+}
+
+// Image Blit Region Builder
+CommandBuffer::ImageBlitRegionBuilder::ImageBlitRegionBuilder(ImageBlitBuilder& blitBuilder)
+    : blitBuilder(blitBuilder) {
+    srcSubresource.aspectMask = vk::ImageAspectFlagBits::eColor;
+    srcSubresource.layerCount = 1;
+
+    dstSubresource.aspectMask = vk::ImageAspectFlagBits::eColor;
+    dstSubresource.layerCount = 1;
+}
+
+CommandBuffer::ImageBlitSubresourceBuilder CommandBuffer::ImageBlitRegionBuilder::SetSubresource() {
+    return ImageBlitSubresourceBuilder(*this);
+}
+CommandBuffer::ImageBlitRegionBuilder& CommandBuffer::ImageBlitRegionBuilder::SetSrcOffsets(vk::Offset3D p1, vk::Offset3D p2) {
+    srcOffsets[0] = p1;
+    srcOffsets[1] = p2;
+    return *this;
+}
+CommandBuffer::ImageBlitRegionBuilder& CommandBuffer::ImageBlitRegionBuilder::SetDstOffsets(vk::Offset3D p1, vk::Offset3D p2) {
+    dstOffsets[0] = p1;
+    dstOffsets[1] = p2;
+    return *this;
+}
+
+CommandBuffer::ImageBlitRegionBuilder& CommandBuffer::ImageBlitRegionBuilder::SetOffsetsAsExtent(vk::Extent3D extent) {
+    srcOffsets[0] = { .x = 0, .y = 0, .z = 0};
+    srcOffsets[1].x = static_cast<int32_t>(extent.width);
+    srcOffsets[1].y = static_cast<int32_t>(extent.height);
+    srcOffsets[1].z = static_cast<int32_t>(extent.depth);
+
+    dstOffsets[0] = { .x = 0, .y = 0, .z = 0};
+    dstOffsets[1].x = static_cast<int32_t>(extent.width);
+    dstOffsets[1].y = static_cast<int32_t>(extent.height);
+    dstOffsets[1].z = static_cast<int32_t>(extent.depth);
+
+    return *this;
+}
+
+CommandBuffer::ImageBlitRegionBuilder& CommandBuffer::ImageBlitRegionBuilder::SetFullOffsets() {
+    srcOffsets[0] = { .x = 0, .y = 0, .z = 0};
+    srcOffsets[1] = blitBuilder.srcSize;
+    dstOffsets[0] = { .x = 0, .y = 0, .z = 0};
+    dstOffsets[1] = blitBuilder.dstSize;
+    return *this;
+}
+
+CommandBuffer::ImageBlitBuilder& CommandBuffer::ImageBlitRegionBuilder::FinishRegion() {
+    blitBuilder.addRegion(vk::ImageBlit {
+        .srcSubresource = srcSubresource,
+        .srcOffsets = srcOffsets,
+        .dstSubresource = dstSubresource,
+        .dstOffsets = dstOffsets,
+    });
+    return blitBuilder;
+}
+
+// Image Blit Subresource Builder
+CommandBuffer::ImageBlitSubresourceBuilder::ImageBlitSubresourceBuilder(ImageBlitRegionBuilder& blitRegionBuilder)
+    : blitRegionBuilder(blitRegionBuilder) { }
+
+CommandBuffer::ImageBlitSubresourceBuilder& CommandBuffer::ImageBlitSubresourceBuilder::SetAspect(vk::ImageAspectFlags aspect) {
+    blitRegionBuilder.srcSubresource.aspectMask = aspect;
+    blitRegionBuilder.dstSubresource.aspectMask = aspect;
+    return *this;
+}
+CommandBuffer::ImageBlitSubresourceBuilder& CommandBuffer::ImageBlitSubresourceBuilder::SetMipLevel(uint32_t fromAndTo) {
+    blitRegionBuilder.srcSubresource.mipLevel = fromAndTo;
+    blitRegionBuilder.dstSubresource.mipLevel = fromAndTo;
+    return *this;
+}
+CommandBuffer::ImageBlitSubresourceBuilder& CommandBuffer::ImageBlitSubresourceBuilder::SetMipLevel(uint32_t from, uint32_t to) {
+    blitRegionBuilder.srcSubresource.mipLevel = from;
+    blitRegionBuilder.dstSubresource.mipLevel = to;
+    return *this;
+}
+CommandBuffer::ImageBlitSubresourceBuilder& CommandBuffer::ImageBlitSubresourceBuilder::SetBaseArrayLayer(uint32_t fromAndTo) {
+    blitRegionBuilder.srcSubresource.baseArrayLayer = fromAndTo;
+    blitRegionBuilder.dstSubresource.baseArrayLayer = fromAndTo;
+    return *this;
+}
+CommandBuffer::ImageBlitSubresourceBuilder& CommandBuffer::ImageBlitSubresourceBuilder::SetBaseArrayLayer(uint32_t from, uint32_t to) {
+    blitRegionBuilder.srcSubresource.baseArrayLayer = from;
+    blitRegionBuilder.dstSubresource.baseArrayLayer = to;
+    return *this;
+}
+CommandBuffer::ImageBlitSubresourceBuilder& CommandBuffer::ImageBlitSubresourceBuilder::SetLayerCount(uint32_t layerCount) {
+    blitRegionBuilder.srcSubresource.layerCount = layerCount;
+    blitRegionBuilder.dstSubresource.layerCount = layerCount;
+    return *this;
+}
+
+CommandBuffer::ImageBlitRegionBuilder& CommandBuffer::ImageBlitSubresourceBuilder::FinishSubresource() {
+    return blitRegionBuilder;
 }
 
 // Rendering Builder

@@ -42,6 +42,7 @@ target_sources(dvk
             include/dvk/GraphicsPipeline.hpp
             include/dvk/CommandEncoder.hpp
             include/dvk/Buffer.hpp
+            include/dvk/Texture.hpp
             include/dvk/TextureView.hpp
             include/dvk/Sampler.hpp
             include/dvk/BindPool.hpp

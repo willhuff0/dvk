@@ -13,6 +13,7 @@
 #include <vector>
 #include <optional>
 #include <functional>
+#include <array>
 
 namespace dvk {
     class CommandBuffer {
@@ -24,6 +25,10 @@ namespace dvk {
         class BufferCopyBuilder;
         class RenderingBuilder;
         class RenderingAttachmentBuilder;
+        class ImageBlitBuilder;
+        class ImageBlitRegionBuilder;
+        class ImageBlitSubresourceBuilder;
+
         explicit CommandBuffer(vk::raii::CommandBuffer commandBuffer);
 
         [[nodiscard]] const vk::raii::CommandBuffer& GetCommandBuffer() const;
@@ -36,6 +41,8 @@ namespace dvk {
 
         CommandBuffer& FillBuffer(const Buffer::Ref& buffer, uint32_t data, vk::DeviceSize offset = 0, vk::DeviceSize length = vk::WholeSize);
         BufferCopyBuilder CopyBuffer(const Buffer::Ref& from, const Buffer::Ref& to);
+
+        ImageBlitBuilder BlitImage();
 
         RenderingBuilder BeginRendering();
         CommandBuffer& EndRendering();
@@ -73,6 +80,13 @@ namespace dvk {
         void insertBarrier(const vk::DependencyInfo& dependencyInfo) const;
         void copyBuffer(const vk::raii::Buffer& src, const vk::raii::Buffer& dst, const std::vector<vk::BufferCopy>& regions);
         void beginRendering(const vk::RenderingInfo& renderingInfo);
+        void blitImage(
+            vk::Image src,
+            vk::ImageLayout srcLayout,
+            vk::Image dst,
+            vk::ImageLayout dstLayout,
+            const std::vector<vk::ImageBlit>& regions,
+            vk::Filter filter);
 
         vk::raii::CommandBuffer commandBuffer;
         vk::PipelineBindPoint bindPoint;
@@ -173,6 +187,82 @@ namespace dvk {
             Buffer::Ref from;
             Buffer::Ref to;
             std::vector<vk::BufferCopy> regions;
+        };
+
+        class ImageBlitBuilder {
+            friend class ImageBlitRegionBuilder;
+        public:
+            explicit ImageBlitBuilder(CommandBuffer& commandBuffer);
+
+            ImageBlitBuilder& SetSrc(vk::Image src, vk::ImageLayout layout = vk::ImageLayout::eTransferSrcOptimal);
+            ImageBlitBuilder& SetSrc(const vk::raii::Image& src, vk::ImageLayout layout = vk::ImageLayout::eTransferSrcOptimal);
+            ImageBlitBuilder& SetSrc(const Texture::Ref& src, vk::ImageLayout layout = vk::ImageLayout::eTransferSrcOptimal);
+
+            ImageBlitBuilder& SetDst(vk::Image dst, vk::ImageLayout layout = vk::ImageLayout::eTransferDstOptimal);
+            ImageBlitBuilder& SetDst(vk::raii::Image& dst, vk::ImageLayout layout = vk::ImageLayout::eTransferDstOptimal);
+            ImageBlitBuilder& SetDst(Texture::Ref& dst, vk::ImageLayout layout = vk::ImageLayout::eTransferDstOptimal);
+
+            ImageBlitRegionBuilder AddRegion();
+            ImageBlitBuilder& SetFullColorRegion(vk::Extent3D extent = { 0, 0, 0 });
+
+            ImageBlitBuilder& SetFilter(vk::Filter filter);
+
+            CommandBuffer& FinishImageBlit();
+        private:
+            void addRegion(vk::ImageBlit blit);
+
+            CommandBuffer& commandBuffer;
+
+            vk::Image src;
+            vk::ImageLayout srcLayout;
+            vk::Offset3D srcSize;
+            vk::Image dst;
+            vk::ImageLayout dstLayout;
+            vk::Offset3D dstSize;
+
+            std::vector<vk::ImageBlit> regions;
+
+            vk::Filter filter;
+        };
+
+        class ImageBlitRegionBuilder {
+            friend class ImageBlitSubresourceBuilder;
+        public:
+            explicit ImageBlitRegionBuilder(ImageBlitBuilder& blitBuilder);
+
+            ImageBlitSubresourceBuilder SetSubresource();
+            ImageBlitRegionBuilder& SetSrcOffsets(vk::Offset3D p1, vk::Offset3D p2);
+            ImageBlitRegionBuilder& SetDstOffsets(vk::Offset3D p1, vk::Offset3D p2);
+            ImageBlitRegionBuilder& SetOffsetsAsExtent(vk::Extent3D extent);
+            ImageBlitRegionBuilder& SetFullOffsets();
+
+            ImageBlitBuilder& FinishRegion();
+
+        private:
+            ImageBlitBuilder& blitBuilder;
+
+            vk::ImageSubresourceLayers srcSubresource;
+            vk::ImageSubresourceLayers dstSubresource;
+
+            std::array<vk::Offset3D, 2> srcOffsets;
+            std::array<vk::Offset3D, 2> dstOffsets;
+        };
+
+        class ImageBlitSubresourceBuilder {
+        public:
+            explicit ImageBlitSubresourceBuilder(ImageBlitRegionBuilder& blitRegionBuilder);
+
+            ImageBlitSubresourceBuilder& SetAspect(vk::ImageAspectFlags aspect);
+            ImageBlitSubresourceBuilder& SetMipLevel(uint32_t fromAndTo);
+            ImageBlitSubresourceBuilder& SetMipLevel(uint32_t from, uint32_t to);
+            ImageBlitSubresourceBuilder& SetBaseArrayLayer(uint32_t fromAndTo);
+            ImageBlitSubresourceBuilder& SetBaseArrayLayer(uint32_t from, uint32_t to);
+            ImageBlitSubresourceBuilder& SetLayerCount(uint32_t layerCount);
+
+            ImageBlitRegionBuilder& FinishSubresource();
+
+        private:
+            ImageBlitRegionBuilder& blitRegionBuilder;
         };
 
         class RenderingBuilder {
