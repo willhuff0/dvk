@@ -20,6 +20,14 @@ const vk::raii::ImageView& TextureView::GetImageView() const {
     return imageView;
 }
 
+Texture::Ref& TextureView::GetTexture() {
+    return texture;
+}
+
+vk::raii::ImageView& TextureView::GetImageView() {
+    return imageView;
+}
+
 // TextureView Builder
 TextureView::Builder::Builder(const Device& device, Texture::Ref texture) : device(device), texture(std::move(texture)) {
 #if defined(DVK_ENABLE_DEBUG_LABELS)

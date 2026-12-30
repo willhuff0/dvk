@@ -24,6 +24,8 @@ namespace dvk {
 
         [[nodiscard]] const Texture::Ref& GetTexture() const;
         [[nodiscard]] const vk::raii::ImageView& GetImageView() const;
+        [[nodiscard]] Texture::Ref& GetTexture();
+        [[nodiscard]] vk::raii::ImageView& GetImageView();
 
     private:
         Texture::Ref texture;

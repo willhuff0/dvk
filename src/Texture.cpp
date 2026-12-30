@@ -146,7 +146,8 @@ void Texture::WriteWithStagingAndGenerateMipMaps(
                         .SetMipLevel(i - 1, i)
                         .SetBaseArrayLayer(arrayLayer)
                         .FinishSubresource()
-                    .SetOffsetsAsExtent(GetExtent())
+                    .SetSrcOffsets({0, 0, 0}, {static_cast<int32_t>(extent.width >> (i - 1)), static_cast<int32_t>(extent.height >> (i - 1)), 1})
+                    .SetDstOffsets({0, 0, 0}, {static_cast<int32_t>(extent.width >> i), static_cast<int32_t>(extent.height >> i), 1})
                     .FinishRegion()
                 .SetFilter(vk::Filter::eLinear)
                 .FinishImageBlit();
