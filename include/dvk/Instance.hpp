@@ -7,7 +7,10 @@
 namespace dvk {
     class Instance {
     public:
-        explicit Instance(const std::vector<const char*>& extensions, const char* appName = "DVK App");
+        explicit Instance(
+            const std::vector<const char*>& extensions,
+            const char* appName = "DVK App",
+            const std::vector<vk::ValidationFeatureEnableEXT>& validationFeatures = {});
 
         [[nodiscard]] const vk::raii::Instance& GetInstance() const;
 

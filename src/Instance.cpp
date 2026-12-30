@@ -12,7 +12,11 @@ constexpr bool ENABLE_VALIDATION_LAYERS = true;
 
 using namespace dvk;
 
-Instance::Instance(const std::vector<const char*>& extensions, const char* appName) {
+Instance::Instance(
+    const std::vector<const char*>& extensions,
+    const char* appName,
+    const std::vector<vk::ValidationFeatureEnableEXT>& validationFeatures
+) {
     vk::ApplicationInfo appInfo {
         .pApplicationName = appName,
         .applicationVersion = vk::makeVersion(1, 0, 0),
@@ -72,7 +76,13 @@ Instance::Instance(const std::vector<const char*>& extensions, const char* appNa
         portabilityRequired = true;
     }
 
+    vk::ValidationFeaturesEXT validationFeaturesInfo {
+        .enabledValidationFeatureCount = static_cast<uint32_t>(validationFeatures.size()),
+        .pEnabledValidationFeatures = validationFeatures.data(),
+    };
+
     instance = vk::raii::Instance(context, {
+        .pNext = ENABLE_VALIDATION_LAYERS ? &validationFeaturesInfo : nullptr,
         .flags = portabilityRequired ? vk::InstanceCreateFlagBits::eEnumeratePortabilityKHR : vk::InstanceCreateFlags { },
         .pApplicationInfo = &appInfo,
         .enabledLayerCount = static_cast<uint32_t>(requiredLayers.size()),
