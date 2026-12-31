@@ -28,6 +28,8 @@ namespace dvk {
         class ImageBlitBuilder;
         class ImageBlitRegionBuilder;
         class ImageBlitSubresourceBuilder;
+        class ImageToBufferCopyBuilder;
+        class ImageToBufferCopyRegionBuilder;
 
         explicit CommandBuffer(vk::raii::CommandBuffer commandBuffer);
 
@@ -43,6 +45,8 @@ namespace dvk {
         BufferCopyBuilder CopyBuffer(const Buffer::Ref& from, const Buffer::Ref& to);
 
         ImageBlitBuilder BlitImage();
+
+        ImageToBufferCopyBuilder CopyImageToBuffer();
 
         RenderingBuilder BeginRendering();
         CommandBuffer& EndRendering();
@@ -87,6 +91,11 @@ namespace dvk {
             vk::ImageLayout dstLayout,
             const std::vector<vk::ImageBlit>& regions,
             vk::Filter filter);
+        void copyImageToBuffer(
+            vk::Image src,
+            vk::ImageLayout srcLayout,
+            vk::Buffer dst,
+            const std::vector<vk::BufferImageCopy>& regions);
 
         vk::raii::CommandBuffer commandBuffer;
         vk::PipelineBindPoint bindPoint;
@@ -124,7 +133,7 @@ namespace dvk {
             MemoryBarrierBuilder& SetStages(vk::PipelineStageFlags2 src, vk::PipelineStageFlags2 dst);
             MemoryBarrierBuilder& SetAccess(vk::AccessFlags2 src, vk::AccessFlags2 dst);
 
-            [[nodiscard]] BarrierBuilder& FinishMemoryBarrier() const;
+            BarrierBuilder& FinishMemoryBarrier();
 
         private:
             BarrierBuilder& builder;
@@ -142,7 +151,7 @@ namespace dvk {
             BufferBarrierBuilder& SetStages(vk::PipelineStageFlags2 src, vk::PipelineStageFlags2 dst);
             BufferBarrierBuilder& SetAccess(vk::AccessFlags2 src, vk::AccessFlags2 dst);
 
-            [[nodiscard]] BarrierBuilder& FinishBufferBarrier() const;
+            BarrierBuilder& FinishBufferBarrier();
 
         private:
             BarrierBuilder& builder;
@@ -166,7 +175,7 @@ namespace dvk {
             ImageBarrierBuilder& InferAccess();
             ImageBarrierBuilder& InferStagesAndAccess();
 
-            [[nodiscard]] BarrierBuilder& FinishImageBarrier() const;
+            BarrierBuilder& FinishImageBarrier();
 
         private:
             BarrierBuilder& builder;
@@ -208,6 +217,7 @@ namespace dvk {
             ImageBlitBuilder& SetFilter(vk::Filter filter);
 
             CommandBuffer& FinishImageBlit();
+
         private:
             void addRegion(vk::ImageBlit blit);
 
@@ -263,6 +273,57 @@ namespace dvk {
 
         private:
             ImageBlitRegionBuilder& blitRegionBuilder;
+        };
+
+        class ImageToBufferCopyBuilder {
+            friend class ImageToBufferCopyRegionBuilder;
+        public:
+            explicit ImageToBufferCopyBuilder(CommandBuffer& commandBuffer);
+
+            ImageToBufferCopyBuilder& SetSrc(vk::Image src, vk::ImageLayout layout = vk::ImageLayout::eTransferSrcOptimal);
+            ImageToBufferCopyBuilder& SetSrc(const vk::raii::Image& src, vk::ImageLayout layout = vk::ImageLayout::eTransferSrcOptimal);
+            ImageToBufferCopyBuilder& SetSrc(const Texture::Ref& src, vk::ImageLayout layout = vk::ImageLayout::eTransferSrcOptimal);
+
+            ImageToBufferCopyBuilder& SetDst(const Buffer::Ref& dst);
+
+            ImageToBufferCopyRegionBuilder AddRegion();
+            ImageToBufferCopyBuilder& SetFullColorRegion(vk::Extent3D extent = { 0, 0, 0 });
+
+            CommandBuffer& FinishImageToBufferCopy();
+
+        private:
+            void addRegion(vk::BufferImageCopy region);
+
+            CommandBuffer& commandBuffer;
+
+            vk::Image src;
+            vk::ImageLayout srcLayout;
+            vk::Extent3D srcSize;
+            Buffer::Ref dst;
+
+            std::vector<vk::BufferImageCopy> regions;
+        };
+
+        class ImageToBufferCopyRegionBuilder {
+        public:
+            explicit ImageToBufferCopyRegionBuilder(ImageToBufferCopyBuilder& imageToBufferCopyBuilder);
+
+            ImageToBufferCopyRegionBuilder& SetSrcRegion(vk::Offset3D offset, vk::Extent3D extent);
+            ImageToBufferCopyRegionBuilder& SetDstOffset(vk::DeviceSize offset);
+            ImageToBufferCopyRegionBuilder& SetDstAddressing(uint32_t rowLength, uint32_t imageHeight);
+            ImageToBufferCopyRegionBuilder& SetFullRegion();
+
+            ImageToBufferCopyRegionBuilder& SetAspect(vk::ImageAspectFlags aspect);
+            ImageToBufferCopyRegionBuilder& SetMipLevel(uint32_t mipLevel);
+            ImageToBufferCopyRegionBuilder& SetBaseArrayLayer(uint32_t baseArrayLayer);
+            ImageToBufferCopyRegionBuilder& SetLayerCount(uint32_t layerCount);
+
+            ImageToBufferCopyBuilder& FinishRegion();
+
+        private:
+            ImageToBufferCopyBuilder& imageToBufferCopyBuilder;
+
+            vk::BufferImageCopy bufferImageCopy;
         };
 
         class RenderingBuilder {

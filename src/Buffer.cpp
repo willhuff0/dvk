@@ -47,10 +47,14 @@ void Buffer::Unmap() const {
     buffer.getAllocation().unmap();
 }
 
-void Buffer::Flush(vk::DeviceSize offset , vk::DeviceSize size_) const {
+void Buffer::Flush(vk::DeviceSize offset, vk::DeviceSize size_) const {
     if (size_ == 0) size_ = size;
-
     buffer.getAllocation().flush(offset, size_);
+}
+
+void Buffer::Invalidate(vk::DeviceSize offset, vk::DeviceSize size_) const {
+    if (size_ == 0) size_ = size;
+    buffer.getAllocation().invalidate(offset, size_);
 }
 
 void Buffer::CopyToAndFlush(const void* src, vk::DeviceSize offset, vk::DeviceSize size_) {

@@ -31,6 +31,7 @@ namespace dvk {
         [[nodiscard]] void* Map() const;
         void Unmap() const;
         void Flush(vk::DeviceSize offset = 0, vk::DeviceSize size = 0) const;
+        void Invalidate(vk::DeviceSize offset = 0, vk::DeviceSize size = 0) const;
 
         void CopyToAndFlush(const void* src, vk::DeviceSize offset = 0, vk::DeviceSize size = 0);
         void WriteWithStaging(const CommandEncoder& commandEncoder, const void* src, vk::DeviceSize offset = 0, vk::DeviceSize size = 0);

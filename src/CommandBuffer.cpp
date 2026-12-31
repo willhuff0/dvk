@@ -59,6 +59,10 @@ CommandBuffer::ImageBlitBuilder CommandBuffer::BlitImage() {
     return ImageBlitBuilder(*this);
 }
 
+CommandBuffer::ImageToBufferCopyBuilder CommandBuffer::CopyImageToBuffer() {
+    return ImageToBufferCopyBuilder(*this);
+}
+
 CommandBuffer::RenderingBuilder CommandBuffer::BeginRendering() {
     return RenderingBuilder(*this);
 }
@@ -206,6 +210,19 @@ void CommandBuffer::blitImage(
         filter);
 }
 
+void CommandBuffer::copyImageToBuffer(
+    vk::Image src,
+    vk::ImageLayout srcLayout,
+    vk::Buffer dst,
+    const std::vector<vk::BufferImageCopy>& regions
+) {
+    commandBuffer.copyImageToBuffer(
+        src,
+        srcLayout,
+        dst,
+        regions);
+}
+
 // Barrier Builder
 CommandBuffer::BarrierBuilder::BarrierBuilder(CommandBuffer& commandBuffer) : commandBuffer(commandBuffer) { }
 
@@ -260,7 +277,7 @@ CommandBuffer::MemoryBarrierBuilder& CommandBuffer::MemoryBarrierBuilder::SetAcc
     return *this;
 }
 
-CommandBuffer::BarrierBuilder& CommandBuffer::MemoryBarrierBuilder::FinishMemoryBarrier() const {
+CommandBuffer::BarrierBuilder& CommandBuffer::MemoryBarrierBuilder::FinishMemoryBarrier() {
     builder.addMemoryBarrier(std::move(memoryBarrier));
     return builder;
 }
@@ -304,7 +321,7 @@ CommandBuffer::BufferBarrierBuilder& CommandBuffer::BufferBarrierBuilder::SetAcc
     return *this;
 }
 
-CommandBuffer::BarrierBuilder& CommandBuffer::BufferBarrierBuilder::FinishBufferBarrier() const {
+CommandBuffer::BarrierBuilder& CommandBuffer::BufferBarrierBuilder::FinishBufferBarrier() {
     builder.addBufferBarrier(std::move(bufferBarrier));
     return builder;
 }
@@ -426,7 +443,7 @@ CommandBuffer::ImageBarrierBuilder& CommandBuffer::ImageBarrierBuilder::InferSta
     return *this;
 }
 
-CommandBuffer::BarrierBuilder& CommandBuffer::ImageBarrierBuilder::FinishImageBarrier() const {
+CommandBuffer::BarrierBuilder& CommandBuffer::ImageBarrierBuilder::FinishImageBarrier() {
     builder.addImageBarrier(std::move(imageBarrier));
     return builder;
 }
@@ -662,6 +679,128 @@ CommandBuffer::ImageBlitSubresourceBuilder& CommandBuffer::ImageBlitSubresourceB
 
 CommandBuffer::ImageBlitRegionBuilder& CommandBuffer::ImageBlitSubresourceBuilder::FinishSubresource() {
     return blitRegionBuilder;
+}
+
+// Image To Buffer Copy Builder
+CommandBuffer::ImageToBufferCopyBuilder::ImageToBufferCopyBuilder(CommandBuffer& commandBuffer)
+    : commandBuffer(commandBuffer) {
+    srcLayout = vk::ImageLayout::eTransferSrcOptimal;
+}
+
+CommandBuffer::ImageToBufferCopyBuilder& CommandBuffer::ImageToBufferCopyBuilder::SetSrc(vk::Image src, vk::ImageLayout layout) {
+    this->src = src;
+    srcLayout = layout;
+    return *this;
+}
+CommandBuffer::ImageToBufferCopyBuilder& CommandBuffer::ImageToBufferCopyBuilder::SetSrc(const vk::raii::Image& src, vk::ImageLayout layout) {
+    this->src = *src;
+    srcLayout = layout;
+    return *this;
+}
+CommandBuffer::ImageToBufferCopyBuilder& CommandBuffer::ImageToBufferCopyBuilder::SetSrc(const Texture::Ref& src, vk::ImageLayout layout) {
+    this->src = *src->GetImage();
+    srcLayout = layout;
+    srcSize = src->GetExtent();
+    return *this;
+}
+
+CommandBuffer::ImageToBufferCopyBuilder& CommandBuffer::ImageToBufferCopyBuilder::SetDst(const Buffer::Ref& dst) {
+    this->dst = dst;
+    return *this;
+}
+
+CommandBuffer::ImageToBufferCopyRegionBuilder CommandBuffer::ImageToBufferCopyBuilder::AddRegion() {
+    return ImageToBufferCopyRegionBuilder(*this);
+}
+
+CommandBuffer::ImageToBufferCopyBuilder& CommandBuffer::ImageToBufferCopyBuilder::SetFullColorRegion(vk::Extent3D extent) {
+    if (extent.width == 0 && extent.height == 0 && extent.depth == 0) {
+        extent = srcSize;
+    }
+
+    regions.emplace_back(vk::BufferImageCopy {
+        .bufferOffset = 0,
+        .bufferRowLength = 0,
+        .bufferImageHeight = 0,
+        .imageSubresource = vk::ImageSubresourceLayers {
+            .aspectMask = vk::ImageAspectFlagBits::eColor,
+            .mipLevel = 0,
+            .baseArrayLayer = 0,
+            .layerCount = 1,
+        },
+        .imageOffset = { .x = 0, .y = 0, .z = 0 },
+        .imageExtent = extent,
+    });
+
+    return *this;
+}
+
+CommandBuffer& CommandBuffer::ImageToBufferCopyBuilder::FinishImageToBufferCopy() {
+    commandBuffer.copyImageToBuffer(
+        src,
+        srcLayout,
+        dst->GetBuffer(),
+        regions);
+    return commandBuffer;
+}
+
+void CommandBuffer::ImageToBufferCopyBuilder::addRegion(vk::BufferImageCopy region) {
+    regions.emplace_back(region);
+}
+
+// Image To Buffer Copy Region Builder
+CommandBuffer::ImageToBufferCopyRegionBuilder::ImageToBufferCopyRegionBuilder(ImageToBufferCopyBuilder& imageToBufferCopyBuilder)
+    : imageToBufferCopyBuilder(imageToBufferCopyBuilder) {
+    bufferImageCopy.imageSubresource.aspectMask = vk::ImageAspectFlagBits::eColor;
+    bufferImageCopy.imageSubresource.layerCount = 1;
+}
+
+CommandBuffer::ImageToBufferCopyRegionBuilder& CommandBuffer::ImageToBufferCopyRegionBuilder::SetSrcRegion(vk::Offset3D offset, vk::Extent3D extent) {
+    bufferImageCopy.imageOffset = offset;
+    bufferImageCopy.imageExtent = extent;
+    return *this;
+}
+
+CommandBuffer::ImageToBufferCopyRegionBuilder& CommandBuffer::ImageToBufferCopyRegionBuilder::SetDstOffset(vk::DeviceSize offset) {
+    bufferImageCopy.bufferOffset = offset;
+    return *this;
+}
+
+CommandBuffer::ImageToBufferCopyRegionBuilder& CommandBuffer::ImageToBufferCopyRegionBuilder::SetDstAddressing(uint32_t rowLength, uint32_t imageHeight) {
+    bufferImageCopy.bufferRowLength = rowLength;
+    bufferImageCopy.bufferImageHeight = imageHeight;
+    return *this;
+}
+
+CommandBuffer::ImageToBufferCopyRegionBuilder& CommandBuffer::ImageToBufferCopyRegionBuilder::SetFullRegion() {
+    bufferImageCopy.imageOffset = { .x = 0, .y = 0, .z = 0 };
+    bufferImageCopy.imageExtent = imageToBufferCopyBuilder.srcSize;
+    return *this;
+}
+
+CommandBuffer::ImageToBufferCopyRegionBuilder& CommandBuffer::ImageToBufferCopyRegionBuilder::SetAspect(vk::ImageAspectFlags aspect) {
+    bufferImageCopy.imageSubresource.aspectMask = aspect;
+    return *this;
+}
+
+CommandBuffer::ImageToBufferCopyRegionBuilder& CommandBuffer::ImageToBufferCopyRegionBuilder::SetMipLevel(uint32_t mipLevel) {
+    bufferImageCopy.imageSubresource.mipLevel = mipLevel;
+    return *this;
+}
+
+CommandBuffer::ImageToBufferCopyRegionBuilder& CommandBuffer::ImageToBufferCopyRegionBuilder::SetBaseArrayLayer(uint32_t baseArrayLayer) {
+    bufferImageCopy.imageSubresource.baseArrayLayer = baseArrayLayer;
+    return *this;
+}
+
+CommandBuffer::ImageToBufferCopyRegionBuilder& CommandBuffer::ImageToBufferCopyRegionBuilder::SetLayerCount(uint32_t layerCount) {
+    bufferImageCopy.imageSubresource.layerCount = layerCount;
+    return *this;
+}
+
+CommandBuffer::ImageToBufferCopyBuilder& CommandBuffer::ImageToBufferCopyRegionBuilder::FinishRegion() {
+    imageToBufferCopyBuilder.addRegion(bufferImageCopy);
+    return imageToBufferCopyBuilder;
 }
 
 // Rendering Builder
